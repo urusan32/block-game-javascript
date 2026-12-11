@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Block Game</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="main.js"></script>
+</head>
+<body>
+<canvas id="title" role="img" aria-label="Block Game" hidden></canvas>
+<main id="panel"></main>
+<div id="game" hidden>
+  <div id="well"><canvas id="board"></canvas><div id="overlay"></div></div>
+  <aside>
+    <h2>Next</h2><canvas id="next"></canvas>
+    <h2>Score</h2><p id="score"></p>
+    <h2>Level</h2><p id="level"></p>
+    <h2>Lines</h2><p id="lines"></p>
+  </aside>
+</div>
+</body>
+</html>

@@ -1,0 +1,39 @@
+:root { --ink: #efe6d2; --dim: #9385a6; --accent: #ffc857; --ground: #2a2138; --well: #17121f; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5vh;
+  background: var(--ground); color: var(--ink);
+  font: bold 2.6vh/1.4 "DejaVu Sans Mono", "Liberation Mono", monospace; cursor: default; user-select: none;
+}
+canvas { image-rendering: pixelated; display: block; }
+#title { height: 24vh; }
+#panel { text-align: center; }
+#panel:empty { display: none; }
+h1 { font-size: 1.5em; color: var(--accent); text-transform: uppercase; letter-spacing: .1em; margin-bottom: .6em; }
+ul { list-style: none; }
+li { padding: .25em 1em; border: .12em solid transparent; }
+li.chosen { color: var(--accent); border-color: var(--accent); }
+.menu { font-size: 1.3em; }
+.options li { display: flex; justify-content: space-between; gap: 3em; }
+.hint { color: var(--dim); font-size: .75em; font-weight: normal; margin-top: 2em; }
+.warning { color: #ff8d75; margin-top: 1em; }
+table { border-collapse: collapse; margin: 0 auto; font-variant-numeric: tabular-nums; }
+th { color: var(--dim); font-size: .75em; }
+td, th { padding: .05em .9em; text-align: right; }
+td:nth-child(2), th:nth-child(2) { text-align: left; }
+td:first-child { color: var(--dim); }
+tr.new td { background: var(--accent); color: var(--ground); }
+body[data-screen="scores"] #title { height: 15vh; }
+#game { display: flex; gap: 4vh; }
+#well { position: relative; border: .5vh solid var(--dim); background: var(--well); }
+#board { height: 90vh; aspect-ratio: 1 / 2; }
+#overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; }
+#overlay:empty { display: none; }
+#overlay > div { width: 100%; padding: 1.2em .5em; background: rgb(23 18 31 / .92); }
+.initials { font-size: 2.2em; letter-spacing: .3em; margin-right: -.3em; color: var(--accent); }
+aside { width: 20vh; }
+aside h2 { color: var(--dim); font-size: .8em; text-transform: uppercase; letter-spacing: .1em; }
+aside p { font-size: 1.3em; margin-bottom: .8em; }
+#next { width: 18vh; margin: .6vh 0 3vh; }

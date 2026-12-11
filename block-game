@@ -1,0 +1,138 @@
+#!/usr/bin/env cjs
+// Launcher. A web page can't write scores.txt itself, so this serves web/ on a
+// local port, reads and writes scores.txt, and opens the game in Firefox.
+//
+//   ./block-game                 play
+//   ./block-game --no-browser    only serve, and print the address
+imports.gi.versions.Soup = '3.0';
+const { Gio, GLib, Soup } = imports.gi;
+const System = imports.system;
+
+const HERE = GLib.path_get_dirname(GLib.canonicalize_filename(System.programInvocationName, null));
+const WEB = GLib.build_filenamev([HERE, 'web']);
+const SCORES = GLib.build_filenamev([HERE, 'scores.txt']);
+const MAX_SCORES_BYTES = 10000;
+const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript' };
+
+const loop = new GLib.MainLoop(null, false);
+let firefox = null;
+let profile = null;
+let host = null;
+
+function reply(msg, status, type = 'text/plain', bytes = new Uint8Array()) {
+    msg.set_status(status, null);
+    msg.get_response_headers().append('Cache-Control', 'no-store');
+    msg.set_response(type + '; charset=utf-8', Soup.MemoryUse.COPY, bytes);
+}
+
+function read(path) {
+    try {
+        return GLib.file_get_contents(path)[1];
+    } catch (e) {
+        return null;
+    }
+}
+
+function handle(msg, path) {
+    const method = msg.get_method();
+    // Only answer pages we served: the Host check stops DNS rebinding, and
+    // other sites can't send PUT without a CORS preflight, which we refuse.
+    if (msg.get_request_headers().get_one('Host') !== host)
+        return reply(msg, 403);
+
+    if (path === '/scores' && method === 'GET')
+        return reply(msg, 200, 'text/plain', read(SCORES) || new Uint8Array());
+
+    if (path === '/scores' && method === 'PUT') {
+        const bytes = msg.get_request_body().flatten().get_data() || new Uint8Array();
+        if (bytes.length > MAX_SCORES_BYTES)
+            return reply(msg, 413);
+        try {
+            GLib.file_set_contents(SCORES, bytes);
+        } catch (e) {
+            printerr(`Could not save ${SCORES}: ${e.message}`);
+            return reply(msg, 500);
+        }
+        return reply(msg, 204);
+    }
+
+    if (path === '/exit' && method === 'PUT') {
+        reply(msg, 204);
+        // Leave time for the response to go out.
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => (quit(), GLib.SOURCE_REMOVE));
+        return;
+    }
+
+    const file = /^\/([a-z]+\.(html|css|js))$/.exec(path === '/' ? '/index.html' : path);
+    const bytes = file && method === 'GET' ? read(GLib.build_filenamev([WEB, file[1]])) : null;
+    if (bytes)
+        reply(msg, 200, TYPES[file[2]], bytes);
+    else
+        reply(msg, 404);
+}
+
+// Firefox runs with its own throwaway profile, so the game gets a plain window,
+// music can start without a click, and Exit closes only the game.
+function openFirefox(url) {
+    profile = GLib.Dir.make_tmp('block-game-XXXXXX');
+    const prefs = {
+        'media.autoplay.default': 0,
+        'media.autoplay.blocking_policy': 0,
+        'toolkit.legacyUserProfileCustomizations.stylesheets': true,
+        'browser.tabs.inTitlebar': 0,
+        'browser.aboutwelcome.enabled': false,
+        'browser.preonboarding.enabled': false,
+        'browser.shell.checkDefaultBrowser': false,
+        'browser.startup.homepage_override.mstone': 'ignore',
+        'datareporting.policy.dataSubmissionEnabled': false,
+        'toolkit.telemetry.reportingpolicy.firstRun': false,
+    };
+    const userJs = Object.entries(prefs)
+        .map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});\n`).join('');
+    GLib.file_set_contents(`${profile}/user.js`, userJs);
+    GLib.mkdir_with_parents(`${profile}/chrome`, 0o700);
+    GLib.file_set_contents(`${profile}/chrome/userChrome.css`,
+        '#navigator-toolbox { visibility: collapse; }\n');
+
+    firefox = Gio.Subprocess.new(
+        ['firefox', '--no-remote', '--profile', profile, '--width', '760', '--height', '820', url],
+        Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE);
+    firefox.wait_async(null, () => {
+        firefox = null;
+        loop.quit();
+    });
+}
+
+function quit() {
+    if (firefox)
+        firefox.send_signal(15); // its exit ends the main loop
+    else
+        loop.quit();
+    return GLib.SOURCE_CONTINUE;
+}
+
+const server = new Soup.Server();
+server.add_handler(null, (_server, msg, path) => handle(msg, path));
+server.listen_local(0, Soup.ServerListenOptions.IPV4_ONLY);
+host = `127.0.0.1:${server.get_uris()[0].get_port()}`;
+const url = `http://${host}/`;
+
+for (const signal of [2, 15])
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal, quit);
+
+print(`Block Game is running at ${url}`);
+let failed = false;
+if (!ARGV.includes('--no-browser')) {
+    try {
+        openFirefox(url);
+    } catch (e) {
+        failed = true;
+        printerr(`Could not start Firefox: ${e.message}`);
+    }
+}
+if (!failed)
+    loop.run();
+
+if (profile)
+    GLib.spawn_sync(null, ['rm', '-rf', '--', profile], null, GLib.SpawnFlags.SEARCH_PATH, null);
+System.exit(failed ? 1 : 0);
